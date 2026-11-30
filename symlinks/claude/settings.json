@@ -27,7 +27,9 @@
       "ShareOnboardingGuide"
     ],
     "defaultMode": "auto",
-    "additionalDirectories": ["/tmp"]
+    "additionalDirectories": [
+      "/tmp"
+    ]
   },
   "model": "opus[1m]",
   "enableAllProjectMcpServers": true,
@@ -78,7 +80,6 @@
   },
   "disableAgentView": true,
   "disableWorkflows": true,
-  "disableArtifact": true,
   "respondToBashCommands": false,
   "enabledPlugins": {
     "cc-plugin-telemetry@builtin": false
@@ -117,5 +118,6 @@
   "inputNeededNotifEnabled": true,
   "agentPushNotifEnabled": true,
   "diffTool": "terminal",
-  "externalEditorContext": true
+  "externalEditorContext": true,
+  "enableArtifact": false
 }
