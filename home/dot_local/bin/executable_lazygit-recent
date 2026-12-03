@@ -14,6 +14,22 @@ if [[ ! -f "$REPO_FILE" ]]; then
     echo '[]' > "$REPO_FILE"
 fi
 
+# Replace the repo file in one step. Each writer has its own temp file, so two
+# lazygit-recent processes that write at the same time cannot mix their output.
+write_repo_file() {
+    local json="$1"
+    local tmp
+
+    if ! jq -e 'type == "array"' > /dev/null 2>&1 <<< "$json"; then
+        echo "Error: refusing to write invalid repo list to $REPO_FILE" >&2
+        return 1
+    fi
+
+    tmp=$(mktemp "${REPO_FILE}.XXXXXX")
+    printf '%s\n' "$json" > "$tmp"
+    mv "$tmp" "$REPO_FILE"
+}
+
 is_git_repo() {
     local path="$1"
     [[ -d "$path" ]] && git -C "$path" rev-parse --git-dir > /dev/null 2>&1
@@ -155,8 +171,9 @@ cmd_add() {
         local abs_path
         abs_path=$(abs_path_of "$path")
 
-        jq --arg path "$abs_path" '([$path] + .) | reduce .[] as $repo ([]; if index($repo) then . else . + [$repo] end)' "$REPO_FILE" > "${REPO_FILE}.tmp"
-        mv "${REPO_FILE}.tmp" "$REPO_FILE"
+        local json
+        json=$(jq --arg path "$abs_path" '([$path] + .) | reduce .[] as $repo ([]; if index($repo) then . else . + [$repo] end)' "$REPO_FILE")
+        write_repo_file "$json"
         echo "Added $abs_path to lazygit recent repos"
     done
 }
@@ -172,19 +189,20 @@ cmd_delete() {
             target="$path"
         fi
 
-        jq --arg path "$target" 'del(.[] | select(. == $path))' "$REPO_FILE" > "${REPO_FILE}.tmp"
-        mv "${REPO_FILE}.tmp" "$REPO_FILE"
+        local json
+        json=$(jq --arg path "$target" 'del(.[] | select(. == $path))' "$REPO_FILE")
+        write_repo_file "$json"
     done
 }
 
 prune_invalid_repos() {
-    jq -r '.[]' "$REPO_FILE" | while IFS= read -r repo; do
+    local json
+    json=$(jq -r '.[]' "$REPO_FILE" | while IFS= read -r repo; do
         if is_git_repo "$repo"; then
             abs_path_of "$repo"
         fi
-    done | jq -R . | jq -s 'reduce .[] as $repo ([]; if index($repo) then . else . + [$repo] end)' > "${REPO_FILE}.tmp"
-
-    mv "${REPO_FILE}.tmp" "$REPO_FILE"
+    done | jq -R . | jq -s 'reduce .[] as $repo ([]; if index($repo) then . else . + [$repo] end)')
+    write_repo_file "$json"
 }
 
 # Recent repos that still exist, without a write to the repo file. Timed reloads use
@@ -217,8 +235,9 @@ sync_lazygit_to_custom() {
     if [[ -n "$top_repo" ]] && is_git_repo "$top_repo"; then
         local abs_path
         abs_path=$(abs_path_of "$top_repo")
-        jq --arg path "$abs_path" '([$path] + .) | reduce .[] as $repo ([]; if index($repo) then . else . + [$repo] end)' "$REPO_FILE" > "${REPO_FILE}.tmp"
-        mv "${REPO_FILE}.tmp" "$REPO_FILE"
+        local json
+        json=$(jq --arg path "$abs_path" '([$path] + .) | reduce .[] as $repo ([]; if index($repo) then . else . + [$repo] end)' "$REPO_FILE")
+        write_repo_file "$json"
     fi
 }
 
@@ -236,8 +255,9 @@ cmd_migrate() {
         recent_json=$(printf '%s\n' "$recent_repos" | jq -R . | jq -s 'reduce .[] as $repo ([]; if index($repo) then . else . + [$repo] end)')
     fi
 
-    jq --argjson recent "$recent_json" '($recent + .) | reduce .[] as $repo ([]; if index($repo) then . else . + [$repo] end)' "$REPO_FILE" > "${REPO_FILE}.tmp"
-    mv "${REPO_FILE}.tmp" "$REPO_FILE"
+    local json
+    json=$(jq --argjson recent "$recent_json" '($recent + .) | reduce .[] as $repo ([]; if index($repo) then . else . + [$repo] end)' "$REPO_FILE")
+    write_repo_file "$json"
 
     sync_custom_to_lazygit
 
