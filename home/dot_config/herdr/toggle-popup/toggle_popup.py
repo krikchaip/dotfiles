@@ -43,7 +43,7 @@ import popups
 import proxy
 from herdr_api import POPUP_SESSION, Herdr, HerdrError
 from keys import parse_binding
-from launch import DEFAULT_SHELL_ENV, IMAGE_SOCKET_ENV, OWNER_SOCKET_ENV
+from launch import DEFAULT_SHELL_ENV, IMAGE_SOCKET_ENV, OWNER_SOCKET_ENV, PANE_SHELL_ENV
 from popups import SCOPES, Owner, PopupRecord
 from start_check import StartCheck
 
@@ -221,11 +221,14 @@ def start_popup_server(herdr):
     raise HerdrError(f"the {POPUP_SESSION} Herdr session did not start")
 
 
-def create_popup(herdr, popup_id, options, owner, label, default_shell):
+def create_popup(herdr, popup_id, options, owner, label, default_shell, pane_shell=None):
     """Create the popup's workspace and backing pane, and save its record.
 
     `default_shell` is the main config's default_shell, or None. It names the
-    program in the toast of a default shell that exits at once.
+    program in the toast of a default shell that exits at once. `pane_shell`
+    is the SHELL of a normal pane (herdr_config.pane_shell()), or None: the
+    program gets it, so that a "shell" key in yazi opens the same shell as
+    in a normal pane.
 
     Raise HerdrError when the program cannot start (see start_check.StartCheck).
     """
@@ -238,6 +241,8 @@ def create_popup(herdr, popup_id, options, owner, label, default_shell):
         # The program sends its image previews to the proxy (images.py).
         env = {**start.env, OWNER_SOCKET_ENV: owner.socket,
                IMAGE_SOCKET_ENV: str(images.socket_path(popup_id))}
+        if pane_shell:
+            env[PANE_SHELL_ENV] = pane_shell
         params = {"label": popup_id, "focus": False, **folder}
         if not options.command:
             # The root pane runs the default shell: popup-shell, then launch.py.
@@ -276,10 +281,11 @@ def create_popup(herdr, popup_id, options, owner, label, default_shell):
             raise
 
 
-def prepare_popup(herdr, popup_id, options, owner, default_shell):
+def prepare_popup(herdr, popup_id, options, owner, default_shell, pane_shell=None):
     """Create the popup, or update its label.
 
-    `default_shell` is the main config's default_shell, or None.
+    `default_shell` is the main config's default_shell, or None. `pane_shell`
+    is the SHELL of a normal pane, or None (see create_popup()).
 
     The label follows the flags of each toggle, as tmux-toggle-popup binds
     again on each open. The command and folder apply only when the popup is
@@ -288,7 +294,7 @@ def prepare_popup(herdr, popup_id, options, owner, default_shell):
     label = popup_label(options, default_shell)
     popup = popups.live_popups(herdr.snapshot()).get(popup_id)
     if popup is None:
-        create_popup(herdr, popup_id, options, owner, label, default_shell)
+        create_popup(herdr, popup_id, options, owner, label, default_shell, pane_shell)
         return
     record = popup.record
     if record.label != label:
@@ -387,19 +393,21 @@ def toggle(argv, env, state):
     popup_id, owner = popup_identity(options, env)
     state["popup_id"] = popup_id
     config = herdr_config.read_main_config()
+    # The SHELL of a normal pane: the program and the scrollback editor get it.
+    pane_shell = herdr_config.pane_shell(config)
     with popups.popup_lock():
         herdr = ensure_popup_server(config.default_shell)
         # The image socket listens before the program starts: the program's
         # first image request waits on it until the proxy runs.
         previews = images.Images(popup_id)
         try:
-            prepare_popup(herdr, popup_id, options, owner, config.default_shell)
+            prepare_popup(herdr, popup_id, options, owner, config.default_shell, pane_shell)
         except BaseException:
             previews.close()
             raise
     proxy.Proxy(popup_id, config.prefix, config.scrollback, Herdr(endpoint), herdr,
                 default_shell=config.default_shell, on_shown=sweep_in_background,
-                images=previews).run()
+                images=previews, pane_shell=pane_shell).run()
 
 
 def pick_popup(env, endpoint):
@@ -421,7 +429,8 @@ def pick_popup(env, endpoint):
     # The picker sweeps first, so on_shown() needs no sweep.
     proxy.Proxy(None, config.prefix, config.scrollback, Herdr(endpoint), herdr,
                 default_shell=config.default_shell,
-                workspace_id=env.get("HERDR_ACTIVE_WORKSPACE_ID")).run()
+                workspace_id=env.get("HERDR_ACTIVE_WORKSPACE_ID"),
+                pane_shell=herdr_config.pane_shell(config)).run()
 
 
 def main(argv=None):

@@ -672,7 +672,8 @@ class Next(enum.Enum):
 
 class Proxy:
     def __init__(self, popup_id, prefix, scrollback, main_herdr, popup_herdr, stdin=0, stdout=1,
-                 default_shell=None, on_shown=None, images=None, workspace_id=None):
+                 default_shell=None, on_shown=None, images=None, workspace_id=None,
+                 pane_shell=None):
         """`main_herdr` is the Herdr session that shows the popup. A `popup_id`
         of None is the picker bind: the picker shows first, and selects the
         first popup of the focused workspace `workspace_id`. `default_shell`
@@ -680,11 +681,14 @@ class Proxy:
         `on_shown()` runs once, after the popup first shows the frame of its
         program (see AttachNudge), or at a popup key that comes after the
         program's first output. `images` is the images.Images of the popup,
-        when the toggle made it before the program started."""
+        when the toggle made it before the program started. `pane_shell` is the
+        SHELL of a normal pane, or None, for the scrollback editor (see
+        scrollback.open_editor())."""
         self.popup_id = popup_id
         self.workspace_id = workspace_id
         self.on_shown = on_shown
         self.default_shell = default_shell
+        self.pane_shell = pane_shell
         self.stdin = stdin
         self.prefix = prefix
         self.scrollback = scrollback
@@ -1151,7 +1155,8 @@ class Proxy:
         import scrollback
 
         try:
-            scrollback.open_editor(self.popup_herdr, popup, os.environ)
+            scrollback.open_editor(self.popup_herdr, popup, os.environ,
+                                   pane_shell=self.pane_shell)
         except (HerdrError, OSError) as error:
             herdr_api.report_error("scrollback", error, self.main.endpoint)
             return

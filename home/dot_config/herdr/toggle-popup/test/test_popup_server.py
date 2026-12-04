@@ -140,7 +140,10 @@ class Launcher(unittest.TestCase):
         return result
 
     def environment(self, user):
-        result = self.launch(user, "/usr/bin/env")
+        return self.environment_with(user)
+
+    def environment_with(self, user, **env):
+        result = self.launch(user, "/usr/bin/env", **env)
         self.assertEqual(result.returncode, 0, result.stderr)
         return dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
 
@@ -216,6 +219,26 @@ class Launcher(unittest.TestCase):
             # Without a default shell from the config: the user's SHELL, as in Herdr.
             result = self.launch(dict(user, SHELL=str(shell)))
             self.assertEqual(result.stdout, f"shell /home/u/.cfg {shell}\n")
+
+    def test_the_shell_of_a_normal_pane_replaces_the_users_shell(self):
+        # A normal Herdr pane gets the login shell's path in SHELL (src/pane.rs:2136).
+        user = {"XDG_CONFIG_HOME": None, "SHELL": "/bin/zsh", "HERDR_CONFIG_PATH": None}
+        env = self.environment_with(user, **{launch.PANE_SHELL_ENV: "/opt/bin/nu"})
+        self.assertEqual(env["SHELL"], "/opt/bin/nu")
+        self.assertNotIn(launch.PANE_SHELL_ENV, env)
+        # Without it, the user's SHELL stays.
+        self.assertEqual(self.environment(user)["SHELL"], "/bin/zsh")
+        self.assertEqual(self.environment_with(user, **{launch.PANE_SHELL_ENV: ""})["SHELL"],
+                         "/bin/zsh")
+
+    def test_a_default_shell_popup_gets_the_shell_of_a_normal_pane(self):
+        with tempfile.TemporaryDirectory() as folder:
+            shell = pathlib.Path(folder) / "myshell"
+            shell.write_text('#!/bin/sh\necho "shell $SHELL"\n')
+            shell.chmod(0o755)
+            result = self.launch({"SHELL": "/bin/zsh"}, **{launch.DEFAULT_SHELL_ENV: str(shell),
+                                                          launch.PANE_SHELL_ENV: str(shell)})
+            self.assertEqual(result.stdout, f"shell {shell}\n")
 
     def test_the_default_shell_is_a_login_shell_on_macos_as_in_herdr(self):
         # Herdr's "auto" shell mode: a login shell (argv0 "-nu") only on macOS.

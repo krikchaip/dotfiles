@@ -230,7 +230,12 @@ key press ─► Herdr popup ─► toggle.sh ─► toggle_popup.py (one proces
   `session-titles` never see popup panes. Before each start, the toggle
   deletes a `plugins.json` there, so a stray link never loads again.
 - **Program environment:** `launch.py` gives each program the user's real
-  `XDG_CONFIG_HOME`, `SHELL` and `HERDR_CONFIG_PATH`. `HERDR_SOCKET_PATH`
+  `XDG_CONFIG_HOME` and `HERDR_CONFIG_PATH`, and the `SHELL` of a normal
+  Herdr pane. When Herdr starts panes as login shells (`shell_mode =
+  "login"`, or `"auto"` on macOS), that is the path of `default_shell`;
+  else it is the user's `SHELL`. So yazi's `$SHELL` key opens the same shell
+  in a popup as in a normal pane. The scrollback editor gets it too, so
+  `:terminal` in nvim opens that shell. `HERDR_SOCKET_PATH`
   names the Herdr session that owns the popup, and the popup server's
   `HERDR_PANE_ID`, `HERDR_TAB_ID` and `HERDR_WORKSPACE_ID` are removed. So
   `herdr` commands in a popup act on your session, like in a normal pane:
@@ -296,7 +301,7 @@ key press ─► Herdr popup ─► toggle.sh ─► toggle_popup.py (one proces
 | `hooks.py` | `tab-closed`, `workspace-closed`, `startup` hooks. |
 | `launch.py` | Starts a backing pane's program with the user's environment; reports a failed start. |
 | `herdr_api.py` | Socket client, session paths, popup server command, toasts. |
-| `herdr_config.py` | Reads `prefix`, `edit_scrollback`, `default_shell` from the main config. |
+| `herdr_config.py` | Reads `prefix`, `edit_scrollback`, `default_shell`, `shell_mode` from the main config; works out a normal pane's `SHELL`. |
 | `python_guard.py` | Python 3.11+ check of each entry point. |
 
 ## Files

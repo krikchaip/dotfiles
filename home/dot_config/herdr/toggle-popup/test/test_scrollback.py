@@ -183,6 +183,16 @@ class OpenEditor(StateCase):
         self.assertEqual(json.loads(env[scrollback.EDITOR_VALUES_ENV]),
                          {"EDITOR": None, scrollback.TEMPLATE_ENV: "hx {file}:{line}"})
 
+    def test_the_editor_pane_gets_the_shell_of_a_normal_pane(self):
+        # As popup programs (herdr_config.pane_shell()): nvim's :terminal runs $SHELL.
+        scrollback.open_editor(self.session, self.live(), {"EDITOR": "vi"},
+                               pane_shell="/opt/bin/nu")
+        self.assertEqual(self.session.layouts[0]["env"][launch.PANE_SHELL_ENV], "/opt/bin/nu")
+
+    def test_without_a_pane_shell_the_users_shell_stays(self):
+        scrollback.open_editor(self.session, self.live(), {"EDITOR": "vi"})
+        self.assertNotIn(launch.PANE_SHELL_ENV, self.session.layouts[0]["env"])
+
     def test_a_popup_with_an_editor_keeps_it(self):
         self.session.add_editor("w1")
         scrollback.open_editor(self.session, self.live(), {"EDITOR": "vi"})

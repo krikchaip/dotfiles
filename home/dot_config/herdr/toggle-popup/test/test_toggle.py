@@ -331,6 +331,75 @@ class ConfigShapes(unittest.TestCase):
                     herdr_config.herdr_config_from(tomllib.loads(text))
 
 
+class ShellMode(unittest.TestCase):
+    """[terminal] shell_mode, as Herdr reads it (src/config/model.rs:245-258 in Herdr 0.9.5)."""
+
+    def test_it_defaults_to_auto(self):
+        self.assertEqual(herdr_config.herdr_config_from({}).shell_mode, "auto")
+
+    def test_each_mode_is_read(self):
+        for mode in ("auto", "login", "non_login"):
+            with self.subTest(mode=mode):
+                config = herdr_config.herdr_config_from(tomllib.loads(
+                    f'[terminal]\nshell_mode = "{mode}"\n'))
+                self.assertEqual(config.shell_mode, mode)
+
+    def test_another_value_is_an_error(self):
+        for text in ('[terminal]\nshell_mode = "nonlogin"\n', "[terminal]\nshell_mode = 1\n"):
+            with self.subTest(text=text):
+                with self.assertRaisesRegex(ValueError, "shell_mode"):
+                    herdr_config.herdr_config_from(tomllib.loads(text))
+
+
+class PaneShell(unittest.TestCase):
+    """The SHELL that Herdr gives a normal pane, for popup programs (herdr_config.pane_shell)."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.bin = pathlib.Path(folder.name) / "bin"
+        self.bin.mkdir()
+        self.nu = self.program("nu")
+        self.env = {"PATH": f"/no/such/folder:{self.bin}", "SHELL": "/bin/zsh"}
+
+    def program(self, name, mode=0o755):
+        path = self.bin / name
+        path.write_text("#!/bin/sh\n")
+        path.chmod(mode)
+        return str(path)
+
+    def shell(self, default_shell, mode="auto", platform="darwin", env=None):
+        config = HerdrConfig(["ctrl+b"], ["prefix+e"], default_shell, mode)
+        return herdr_config.pane_shell(config, self.env if env is None else env, platform)
+
+    def test_a_login_shell_gets_the_path_of_the_default_shell(self):
+        # src/pane.rs:2133-2137: SHELL is the login shell's path, found on PATH.
+        self.assertEqual(self.shell("nu"), self.nu)
+        self.assertEqual(self.shell(" nu "), self.nu)
+        self.assertEqual(self.shell(self.nu), self.nu)
+        self.assertEqual(self.shell("nu", mode="login", platform="linux"), self.nu)
+
+    def test_auto_mode_is_a_login_shell_only_on_macos(self):
+        # src/pane.rs:2023-2032. Without a login shell, a pane keeps the server's SHELL.
+        self.assertIsNone(self.shell("nu", platform="linux"))
+        self.assertIsNone(self.shell("nu", mode="non_login"))
+
+    def test_without_a_default_shell_the_users_shell_counts(self):
+        # src/pane.rs:1826-1846: default_shell, else $SHELL, else /bin/sh.
+        self.assertEqual(self.shell(None, env=dict(self.env, SHELL=self.nu)), self.nu)
+        self.assertEqual(self.shell("  ", env=dict(self.env, SHELL="nu")), self.nu)
+        self.assertEqual(self.shell(None, env={"PATH": str(self.bin)}), "/bin/sh")
+        self.assertEqual(self.shell(None, env={"PATH": str(self.bin), "SHELL": " "}), "/bin/sh")
+
+    def test_a_shell_that_herdr_cannot_start_gives_no_value(self):
+        # Herdr cannot open such a pane (src/pane.rs:2052-2078): the user's SHELL stays.
+        self.assertIsNone(self.shell("fish"))
+        self.assertIsNone(self.shell(str(self.bin / "fish")))
+        self.assertIsNone(self.shell(self.program("plain", 0o644)))
+        self.assertIsNone(self.shell(str(self.bin)))
+        self.assertIsNone(self.shell("nu", env={"SHELL": "/bin/zsh"}))
+
+
 class RealConfig(unittest.TestCase):
     """The Herdr config.toml in this repo works with the plugin."""
 
@@ -480,6 +549,7 @@ class PickerBind(unittest.TestCase):
         check.assert_called_once_with(self.server)
         args, kwargs = picker.call_args
         self.assertEqual((args[0], args[4], kwargs["workspace_id"]), (None, self.server, "w2"))
+        self.assertIn("pane_shell", kwargs)
         picker.return_value.run.assert_called_once_with()
 
 
@@ -849,6 +919,22 @@ class PreparePopup(unittest.TestCase):
                 self.assertEqual(self.session.start_envs[-1][launch.IMAGE_SOCKET_ENV],
                                  str(images.socket_path(record.id)))
 
+    def test_the_program_pane_gets_the_shell_of_a_normal_pane(self):
+        # A normal Herdr pane gets SHELL from its login shell mode (herdr_config.pane_shell()).
+        for argv in (["--", "yazi"], ["--scope", "tab"]):
+            with self.subTest(argv=argv):
+                self.session.start_envs.clear()
+                options = parse_args(list(argv))
+                popup_id, owner = popup_identity(options, ENV)
+                toggle_popup.prepare_popup(self.session, popup_id, options, owner, "nu",
+                                           pane_shell="/opt/bin/nu")
+                self.assertEqual(self.session.start_envs[-1][launch.PANE_SHELL_ENV],
+                                 "/opt/bin/nu")
+                # Without one (non-login mode), the user's SHELL stays: no value.
+                self.session.start_envs.clear()
+                self.prepare("--toggle-key", "ctrl+x", *argv)
+                self.assertNotIn(launch.PANE_SHELL_ENV, self.session.start_envs[-1])
+
     def test_a_program_that_cannot_start_is_a_toast_and_leaves_no_popup(self):
         for argv in (["--", "lazygitx"], ["--scope", "tab"]):
             with self.subTest(argv=argv):
@@ -907,9 +993,10 @@ class FakeProxy:
     on_run = None
 
     def __init__(self, popup_id, prefix, scrollback, main_herdr, popup_herdr,
-                 default_shell=None, on_shown=None, images=None):
+                 default_shell=None, on_shown=None, images=None, pane_shell=None):
         self.values = (popup_id, prefix, scrollback, main_herdr, popup_herdr, default_shell,
                        on_shown)
+        self.pane_shell = pane_shell
         self.images = images
         FakeProxy.last = self
 
@@ -945,6 +1032,11 @@ class Toggle(unittest.TestCase):
         state = {}
         toggle_popup.toggle(list(argv), ENV, state)
         return state
+
+    def test_the_proxy_gets_the_shell_of_a_normal_pane_for_the_editor(self):
+        with mock.patch.object(herdr_config, "pane_shell", lambda config: "/opt/bin/nu"):
+            self.toggle("--", "lazygit")
+        self.assertEqual(FakeProxy.last.pane_shell, "/opt/bin/nu")
 
     def test_the_toggle_becomes_the_proxy_of_the_popup_without_the_lock(self):
         def run():

@@ -56,7 +56,7 @@ from pathlib import Path
 import herdr_api
 import popups
 from herdr_api import HerdrError
-from launch import OWNER_SOCKET_ENV
+from launch import OWNER_SOCKET_ENV, PANE_SHELL_ENV
 
 SCROLLBACK_LINES = 100000
 # The tab of the editor in the popup's workspace.
@@ -119,10 +119,13 @@ def editor_command(path, line, env):
     return command if "{file}" in template else f"{command} {quoted}"
 
 
-def open_editor(popup_herdr, popup, env):
+def open_editor(popup_herdr, popup, env, pane_shell=None):
     """Start the scrollback editor of the LivePopup `popup` in the popup session.
 
-    `env` is the proxy's environment (see editor_command()). Return when the editor's pane
+    `env` is the proxy's environment (see editor_command()). `pane_shell` is
+    the SHELL of a normal pane (herdr_config.pane_shell()), or None: the
+    editor gets it as the popup's program does, so that nvim's :terminal and
+    :! run the same shell as in a normal pane. Return when the editor's pane
     runs. A popup that has an editor already keeps it. Raise HerdrError or
     OSError when the read or the start fails: then no file and no tab stay.
 
@@ -151,6 +154,8 @@ def open_editor(popup_herdr, popup, env):
                             EDITOR_VALUES_ENV: json.dumps(values),
                             PROGRAM_PANE_ENV: popup.pane["pane_id"],
                             POPUP_SOCKET_ENV: popup_herdr.endpoint}
+                if pane_shell:
+                    pane_env[PANE_SHELL_ENV] = pane_shell
                 tab_id = popup_herdr.call("tab.create", {
                     "workspace_id": popup.workspace_id, "label": EDITOR_TAB,
                     "focus": False})["tab"]["tab_id"]

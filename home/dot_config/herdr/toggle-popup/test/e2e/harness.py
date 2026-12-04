@@ -614,6 +614,24 @@ class Stage:
     def text(self, text, target="main"):
         self.tmux("send-keys", "-t", target, "-l", text)
 
+    def main_shell(self):
+        """The SHELL of a normal pane: the main session's first pane prints it.
+
+        Herdr sets it for a login shell (macOS), else the pane keeps the
+        server's SHELL (src/pane.rs:2133-2137 in Herdr 0.9.5).
+        """
+        if getattr(self, "_main_shell", None) is None:
+            self.text('printf "main-shell=[%s]\\n" "$SHELL"')
+            self.keys("Enter")
+
+            def probe():
+                found = [value for value in re.findall(r"main-shell=\[([^\]]*)\]", self.screen())
+                         if value != "%s"]
+                return found[-1] if found else None
+            wait_for(probe, "the SHELL of the main pane")
+            self._main_shell = probe()
+        return self._main_shell
+
     def prefix_keys(self):
         """The tmux key name of this stage's Herdr prefix."""
         return {"ctrl+;": "C-\\;", "ctrl+a": "C-a", "ctrl+b": "C-b"}[self.prefix]

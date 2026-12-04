@@ -323,6 +323,8 @@ class Scenarios:
         self.wait_closed("keylog legacy ready")
 
     def test_prefix_e_opens_the_scrollback_in_the_editor(self):
+        # Before the popup shows: the main pane prints its SHELL.
+        shell = self.s.main_shell()
         self.s.editor_out.unlink(missing_ok=True)
         self.open_keylog("alt+1", "scroll")
         self.s.text("hello")
@@ -336,9 +338,11 @@ class Scenarios:
         self.assertEqual(result["args"], [f"+{last_line_number(result['text'])}", str(path)])
         self.assertIn("keylog legacy ready", result["text"])
         self.assertIn("got b'h", result["text"])
-        # The editor gets the proxy's $EDITOR, and `herdr` reaches the owner session.
+        # The editor gets the proxy's $EDITOR, `herdr` reaches the owner session,
+        # and SHELL is a normal pane's: nvim's :terminal and :! run it.
         self.assertEqual(result["env"], {"EDITOR": self.s.env["EDITOR"],
-                                         "HERDR_SOCKET_PATH": str(self.s.socket)})
+                                         "HERDR_SOCKET_PATH": str(self.s.socket),
+                                         "SHELL": shell})
         # The editor ended: the scrollback file goes, and the live program shows
         # again. A key typed before then goes to the editor: type z again until
         # the program gets it.
@@ -398,6 +402,9 @@ class Scenarios:
             self.s.slot(slot, "--name", name, "--toggle-key", "ctrl+z", "--", *command)
             self.press_slot(slot)
             self.s.wait_pane(self.s.popup_id(name), "program-started")
+            # The proxy drops the keys that come before it starts, as
+            # TCSAFLUSH does: the program in the frame shows that it runs.
+            self.s.wait_screen("program-started")
         self.s.chord("e")
         self.s.wait_screen("fake-editor ready")
         result = json.loads(out.read_text())
@@ -1258,9 +1265,10 @@ class PopupServer(ShellPopups, StageCase):
               '"${SHELL-unset}" "${HERDR_CONFIG_PATH-unset}"')
 
     def user_values(self):
+        """The user's values, and the SHELL of a normal pane: yazi's shell key runs $SHELL."""
         env = self.s.env
         return (f"xdg=[{env.get('XDG_CONFIG_HOME', 'unset')}] "
-                f"shell=[{env.get('SHELL', 'unset')}] "
+                f"shell=[{self.s.main_shell()}] "
                 f"config=[{env.get('HERDR_CONFIG_PATH', 'unset')}]")
 
     def test_the_popup_server_runs_no_plugins(self):
@@ -1284,21 +1292,24 @@ class PopupServer(ShellPopups, StageCase):
             self.assertIsNotNone(s.popup_panes()[popup_id])
 
     def test_a_command_popup_gets_the_users_environment(self):
+        # Before the popup shows: the main pane prints its SHELL.
+        expected = self.user_values()
         self.s.slot("alt+1", "--name", "env", "--toggle-key", "ctrl+z", "--",
                     "/bin/sh", "-c", f"{self.REPORT}; echo env-ready; exec /bin/sh")
         self.show("alt+1", "env")
-        self.s.wait_screen(self.user_values())
+        self.s.wait_screen(expected)
         self.hide("env")
 
     def test_a_default_shell_popup_gets_the_users_environment(self):
         s = self.s
+        expected = self.user_values()
         s.slot("alt+1", "--name", "sh", "--toggle-key", "ctrl+z")
         s.keys("M-1")
         s.wait(lambda: any(row.endswith("$") for row in s.popup_lines()),
                "the prompt of the default shell in the popup")
         s.text(self.REPORT)
         s.keys("Enter")
-        s.wait_screen(self.user_values())
+        s.wait_screen(expected)
         s.keys("C-z")
         s.wait_popup_closed()
 
@@ -1807,6 +1818,31 @@ class RealBinds(StageCase):
         s.keys("M-y")
         s.wait_popup_closed()
 
+    def test_yazi_opens_the_shell_of_a_normal_pane(self):
+        # The user's yazi keymap opens $SHELL with "!". In a popup it must be
+        # the shell of a normal pane (Herdr's default_shell), not the server's
+        # SHELL.
+        s = self.s
+        shell = s.main_shell()
+        folder = s.config_home / "yazi"
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copy(harness.YAZI_CONFIG / "keymap.toml", folder / "keymap.toml")
+        self.addCleanup((folder / "keymap.toml").unlink, missing_ok=True)
+        (s.root / "yazi-shell-marker").mkdir(exist_ok=True)
+        s.keys("M-y")
+        s.wait_screen("yazi-shell-marker")
+        s.keys("!")
+        s.wait(lambda: any(line.rstrip().endswith("$") for line in s.popup_lines()),
+               "the shell prompt in the popup")
+        s.text('printf "yazi-shell=[%s]\\n" "$SHELL"')
+        s.keys("Enter")
+        s.wait_screen(f"yazi-shell=[{shell}]")
+        s.text("exit")
+        s.keys("Enter")
+        s.wait_screen("yazi-shell-marker")
+        s.keys("M-y")
+        s.wait_popup_closed()
+
     def test_prefix_shift_g_opens_the_picker_outside_a_popup(self):
         s = self.s
         s.chord("G")
@@ -2270,6 +2306,11 @@ REMOTE_POPUP_SOCKET = "~/.config/herdr/sessions/toggle-popup/herdr.sock"
 # What the remote shell prints when that socket does not exist.
 NO_SOCKET = "no-socket"
 # Servers from an earlier run may not run: a failed stop is no error here.
+# RemoteMachine.wait_input_open() types PROBE at a shell prompt ("REMOTE$ ", or
+# the local "home w1:t1$ "), so the screen shows PROBE_ECHO once a key gets there.
+PROBE = "@"
+PROBE_ECHO = "$ @"
+
 REMOTE_SETUP = """set -eu
 herdr --session toggle-popup server stop >/dev/null 2>&1 || true
 herdr server stop >/dev/null 2>&1 || true
@@ -2284,7 +2325,8 @@ printf '#!/bin/sh\necho login-path-$((40+2))\nexec /bin/sh\n' > ~/.local/bin/log
 chmod +x ~/.local/bin/login-path-program
 # The remote $EDITOR: it notes its arguments, and the signal that stops it.
 printf '%s\n' '#!/bin/sh' 'trap "echo HUP > /tmp/remote-editor.signal; exit 0" HUP' \
-    'printf "%s\\n" "$@" > /tmp/remote-editor.args' 'echo remote-editor-ready' \
+    'printf "%s\\n" "$@" > /tmp/remote-editor.args' 'echo "$SHELL" > /tmp/remote-editor.shell' \
+    'echo remote-editor-ready' \
     'while :; do sleep 0.1; done' > ~/remote-editor.sh
 chmod +x ~/remote-editor.sh
 herdr plugin link /plugin --enabled >/dev/null
@@ -2381,7 +2423,38 @@ class RemoteMachine(StageCase):
                      "the remote shell" if remote else "the local workspace", timeout=2)
         except AssertionError:
             return False
+        self.wait_input_open()
         return True
+
+    def wait_input_open(self):
+        """Wait until the shown workspace takes keys, then leave its prompt empty.
+
+        Herdr shows a workspace of another machine before its input fence
+        opens, and drops pane input and binds until then (Herdr 0.9.5
+        src/client/shell_runtime.rs:23 and 806-808). So a key pressed as soon
+        as the workspace shows can be lost. A probe character goes to the
+        shell until the shell echoes it; Backspace then erases it.
+        """
+        s = self.s
+
+        def echoed():
+            if PROBE_ECHO in s.screen():
+                return True
+            s.text(PROBE)
+            try:
+                wait_for(lambda: PROBE_ECHO in s.screen(), "the probe echo", timeout=0.5)
+            except AssertionError:
+                return False
+            return True
+        s.wait(echoed, "the workspace to take keys")
+        # A slow echo can let a second probe through: erase each one.
+        for _ in range(5):
+            if PROBE_ECHO not in s.screen():
+                break
+            s.keys("BSpace")
+            with contextlib.suppress(AssertionError):
+                wait_for(lambda: PROBE_ECHO not in s.screen(), "the probe erased", timeout=0.5)
+        s.wait_screen(PROBE_ECHO, present=False)
 
     def select_remote_workspace(self):
         return self.select_workspace(remote=True)
@@ -2452,6 +2525,16 @@ class RemoteMachine(StageCase):
     def remote_file(self, path):
         return self.ssh(f"[ -e {path} ] || exit 0\ncat {path}").strip()
 
+    def remote_server_shell(self):
+        """The SHELL of the remote main Herdr processes (server and client): not the
+        popup server, which has TOGGLE_POPUP_USER_ENV. Only that value leaves the
+        machine: the rest holds secrets."""
+        return self.ssh(
+            "for pid in $(pgrep -x herdr); do tr '\\0' '\\n' < /proc/$pid/environ "
+            "| grep -q '^TOGGLE_POPUP_USER_ENV=' && continue; "
+            "tr '\\0' '\\n' < /proc/$pid/environ | sed -n 's/^SHELL=//p'; done | sort -u"
+        ).strip()
+
     def test_the_scrollback_editor_of_a_remote_popup(self):
         s = self.s
         s.wait_screen(f" {self.host} ", what="the remote machine in the sidebar")
@@ -2470,6 +2553,9 @@ class RemoteMachine(StageCase):
         path = args[1]
         self.assertRegex(path, rf"/scrollback/{popup_id}-[^/]+\.txt$")
         self.assertEqual(s.started_popup_panes(), {}, "the client machine must not run the popup")
+        # The editor's SHELL is a remote normal pane's: on Linux ("auto" shell
+        # mode, no login shell) the SHELL of the remote main server.
+        self.assertEqual(self.remote_file("/tmp/remote-editor.shell"), self.remote_server_shell())
         # The toggle key hides the popup. The editor stays, and shows again.
         s.keys("C-z")
         s.wait_popup_closed()

@@ -7,7 +7,8 @@ herdr_api.popup_session_command()). Its panes get both values. This launcher
 puts back the user's values from TOGGLE_POPUP_USER_ENV: it sets each value
 that the user had, and removes each value that the user did not have. Then
 the program runs in the launcher's place, with PWD set to its real folder
-(see fix_pwd()).
+(see fix_pwd()). When TOGGLE_POPUP_PANE_SHELL is set, it is the program's
+SHELL: the SHELL that Herdr gives a normal pane (herdr_config.pane_shell()).
 
 A `herdr` command in a popup must reach the main Herdr session that owns
 the popup, as in a normal pane. So the launcher sets HERDR_SOCKET_PATH to
@@ -38,6 +39,9 @@ import sys
 # import them from here: this file imports no other plugin file.
 USER_ENV = "TOGGLE_POPUP_USER_ENV"
 DEFAULT_SHELL_ENV = "TOGGLE_POPUP_DEFAULT_SHELL"
+# The SHELL of a normal pane of the main session (herdr_config.pane_shell()).
+# Without it, the user's SHELL stays.
+PANE_SHELL_ENV = "TOGGLE_POPUP_PANE_SHELL"
 START_ENV = "TOGGLE_POPUP_START_SOCKET"
 OWNER_SOCKET_ENV = "TOGGLE_POPUP_OWNER_SOCKET"
 # The socket for the image previews of the popup (images.py). The program keeps it.
@@ -112,12 +116,15 @@ def fix_pwd(env):
 def main(argv):
     user = json.loads(os.environ.pop(USER_ENV, None) or "{}")
     default_shell = os.environ.pop(DEFAULT_SHELL_ENV, "").strip()
+    pane_shell = os.environ.pop(PANE_SHELL_ENV, "")
     start_check = connect_start_check(os.environ.pop(START_ENV, ""))
     for name, value in user.items():
         if value is None:
             os.environ.pop(name, None)
         else:
             os.environ[name] = value
+    if pane_shell:
+        os.environ["SHELL"] = pane_shell
     use_owner_session(os.environ)
     fix_pwd(os.environ)
     if argv:

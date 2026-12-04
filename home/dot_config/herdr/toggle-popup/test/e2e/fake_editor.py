@@ -70,7 +70,7 @@ temporary = out.with_name(out.name + ".tmp")
 temporary.write_text(json.dumps({
     "args": sys.argv[1:], "path": path, "text": Path(path).read_text(encoding="utf-8"),
     "pid": os.getpid(),
-    "env": {name: os.environ.get(name) for name in ("EDITOR", "HERDR_SOCKET_PATH")}}))
+    "env": {name: os.environ.get(name) for name in ("EDITOR", "HERDR_SOCKET_PATH", "SHELL")}}))
 os.replace(temporary, out)
 if hold.exists():
     signal.signal(signal.SIGWINCH, on_resize)

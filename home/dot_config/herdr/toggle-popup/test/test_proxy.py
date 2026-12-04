@@ -820,7 +820,8 @@ class EditorShows(RelayCase):
         self.popup.viewer = None
         self.edited = []
         patch(self, mock.patch.object(scrollback, "open_editor",
-                                      lambda *args: self.edited.append(args)))
+                                      lambda *args, **kwargs: self.edited.append(
+                                          (*args, kwargs))))
 
     def test_the_popup_attaches_to_the_editor(self):
         self.plans = [{"ended": True, "end": (0, "")}]
@@ -870,8 +871,10 @@ class EditorShows(RelayCase):
         popup = self.live("p")
         self.assertIs(self.popup.act(Action.SCROLLBACK, popup), Next.SHOW)
         # The proxy's environment: its EDITOR and TOGGLE_POPUP_EDITOR choose the editor.
-        [(session, edited, env)] = self.edited
+        [(session, edited, env, options)] = self.edited
         self.assertEqual((session, edited), (self.session, popup))
+        # The SHELL of a normal pane, as the popup's program got it.
+        self.assertEqual(options, {"pane_shell": self.popup.pane_shell})
         # Not assertIs: its failure would print the whole environment.
         self.assertTrue(env is os.environ, "open_editor() did not get os.environ")
         # Keys typed while the editor starts do not reach the program.
