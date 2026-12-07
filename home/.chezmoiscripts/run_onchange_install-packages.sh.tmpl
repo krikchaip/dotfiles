@@ -80,6 +80,59 @@ if command -v ya &>/dev/null; then
 fi
 {{- end }}
 
+# Return 0 when herdr has a plugin from this GitHub source installed.
+herdr_plugin_installed() {
+  local owner="$1" repo="$2" subdir="$3"
+  local registry="$HOME/.config/herdr/plugins.json"
+
+  [ -f "$registry" ] || return 1
+  jq -e --arg owner "$owner" --arg repo "$repo" --arg subdir "$subdir" '
+    any(.[]; .source.kind == "github"
+      and (.source.owner | ascii_downcase) == ($owner | ascii_downcase)
+      and (.source.repo | ascii_downcase) == ($repo | ascii_downcase)
+      and (.source.subdir // "") == $subdir)
+  ' "$registry" >/dev/null
+}
+
+# Install a herdr plugin from OWNER/REPO[/SUBDIR][@REF]. Skip it when it is
+# already installed, like `brew bundle --no-upgrade`. Use `herdr plugin update`
+# to move installed plugins to a newer commit.
+install_herdr_plugin() {
+  local spec="$1" path ref="" owner rest repo subdir=""
+
+  path="${spec%%@*}"
+  if [ "$path" != "$spec" ]; then
+    ref="${spec#*@}"
+  fi
+  owner="${path%%/*}"
+  rest="${path#*/}"
+  repo="${rest%%/*}"
+  if [ "$rest" != "$repo" ]; then
+    subdir="${rest#*/}"
+  fi
+
+  if herdr_plugin_installed "$owner" "$repo" "$subdir"; then
+    echo "herdr plugin $spec is already installed."
+    return
+  fi
+
+  echo "Installing herdr plugin $spec..."
+  if [ -n "$ref" ]; then
+    herdr plugin install --yes --ref "$ref" "$path"
+  else
+    herdr plugin install --yes "$path"
+  fi
+}
+
+# Install herdr plugins from GitHub
+if command -v herdr &>/dev/null; then
+{{- range .package.herdr }}
+  install_herdr_plugin {{ . | quote }}
+{{- end }}
+else
+  echo "Warning: herdr not found. Skipping herdr plugins."
+fi
+
 # Function to install VSCode extensions for a given editor binary
 install_vscode_extensions() {
   local editor_name="$1"

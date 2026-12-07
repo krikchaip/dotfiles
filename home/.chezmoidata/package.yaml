@@ -26,3 +26,8 @@ package:
     - gosxrgxx/flexoki-dark
     - yazi-rs/plugins:smart-paste
     - yazi-rs/plugins:types
+
+  # GitHub herdr plugins: OWNER/REPO[/SUBDIR][@REF]
+  herdr:
+    - plannotator/herdr-annotate
+    - ZingerLittleBee/Heeler@plugin
