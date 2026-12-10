@@ -13,8 +13,9 @@ package:
 
   npm:
     - "@earendil-works/pi-coding-agent"
-    - tuxevil-rotator[allow_low_downloads=true]
+    - cf
     - skills
+    - tuxevil-rotator[allow_low_downloads=true]
     - typescript
 
   go:
@@ -29,5 +30,5 @@ package:
 
   # GitHub herdr plugins: OWNER/REPO[/SUBDIR][@REF]
   herdr:
-    - plannotator/herdr-annotate
     - ZingerLittleBee/Heeler@plugin
+    - plannotator/herdr-annotate
