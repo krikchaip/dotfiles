@@ -166,3 +166,52 @@ def "chezmoi override" [] {
 def --wrapped agent-browser [...rest] {
   zsh -c $"agent-browser ( $rest | each { |it| $it | to json } | str join ' ' )"
 }
+
+# list herdr/tmux panes that have a nushell waiting at its prompt, except the current pane
+def "nu-panes idle" []: nothing -> table<mux: string, session: string, pane: string> {
+  let herdr_panes = if (which herdr | is-empty) { [] } else {
+    ^herdr session list --json | from json | get sessions | where running | each { |session|
+      let current = if $session.socket_path == $env.HERDR_SOCKET_PATH? { $env.HERDR_PANE_ID? }
+
+      ^herdr --session $session.name pane list | from json | get result.panes.pane_id
+        | where $it != $current
+        | where { |pane|
+            let procs = ^herdr --session $session.name pane process-info --pane $pane | complete
+              | get stdout | from json | get -o result.process_info.foreground_processes | default []
+
+            # only an interactive nushell: `nu script.nu` and `nu -c ...` do not read the prompt
+            ($procs | length) == 1 and $procs.0.name == "nu" and ($procs.0.argv | skip 1 | all { $in starts-with "-" })
+          }
+        | each { |pane| { mux: herdr, session: $session.name, pane: $pane } }
+    } | flatten
+  }
+
+  let tmux_panes = if (which tmux | is-empty) { [] } else {
+    # exit code is not 0 when no tmux server is running
+    ^tmux list-panes -a -F "#{session_name}\t#{pane_id}\t#{pane_current_command}\t#{pane_in_mode}" | complete
+      | get stdout | from tsv --noheaders | rename session pane command in_mode
+      | where command == "nu" and in_mode == 0 and pane != $env.TMUX_PANE?
+      | each { |it| { mux: tmux, session: ($it.session | into string), pane: $it.pane } }
+  }
+
+  $herdr_panes ++ $tmux_panes
+}
+
+# like `r`, but also restart every idle nushell in herdr and tmux
+def rr []: nothing -> nothing {
+  # ctrl+c first: it discards a half-typed command so `exec nu` does not append to it
+  for target in (nu-panes idle) {
+    match $target.mux {
+      "herdr" => {
+        ^herdr --session $target.session pane send-keys $target.pane ctrl+c
+        ^herdr --session $target.session pane run $target.pane "exec nu"
+      }
+      "tmux" => {
+        ^tmux send-keys -t $target.pane C-c
+        ^tmux send-keys -t $target.pane "exec nu" Enter
+      }
+    }
+  }
+
+  exec nu
+}
