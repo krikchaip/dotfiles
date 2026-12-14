@@ -49,7 +49,7 @@ When selecting or creating a context, inspect only `$WORKSPACE_ROOT/.agents/brow
 
 Each context directory must contain:
 
-- `agent-browser.json`: Auto-loaded CLI configuration.
+- `agent-browser.json`: CLI configuration. Load it explicitly with `--config agent-browser.json` (see Execution rule).
 - `state/`: Chrome profile data/userdata.
 - `downloads/`: Saved files, screenshots and downloaded artifacts.
 
@@ -71,35 +71,40 @@ echo '{
 
 ### Execution rule
 
-To use an existing context, you must run commands **WITHIN** its specific directory. The CLI auto-loads the local `agent-browser.json` if run from there. If your shell tool doesn't support a working directory parameter, explicitly `cd` into it.
+To use an existing context, you must run commands **WITHIN** its specific directory, and pass `--config agent-browser.json` on **every** `agent-browser` command. If your shell tool doesn't support a working directory parameter, explicitly `cd` into it.
 
-For context-bound work, never pass `--session`, `--profile`, `--state`, or `--restore`, and never set `AGENT_BROWSER_SESSION`. The `session` and `profile` fields belong only in `agent-browser.json`; the context folder is the sole selection mechanism.
+Both parts are required:
+
+- `--config`: since v0.45.0, an auto-discovered `./agent-browser.json` is untrusted. The CLI ignores its `session`, `profile`, `downloadPath`, and `screenshotDir` with the warning `ignoring N unsupported settings from ./agent-browser.json`, and falls back to the global `Default` profile. If you see that warning, stop: the command ran in the wrong profile.
+- `cd`: relative paths in the config (`./state`, `./downloads`) resolve against the shell's current directory, not the config file's directory.
+
+For context-bound work, never pass `--session`, `--profile`, `--state`, or `--restore`, and never set `AGENT_BROWSER_SESSION` or `AGENT_BROWSER_CONFIG`. The `session` and `profile` fields belong only in `agent-browser.json`; the context folder is the sole selection mechanism.
 
 **Examples:**
 
 ```bash
 # Example 1: Reusing a persistent session (e.g., user1 is already logged into Jira)
 cd "$WORKSPACE_ROOT/.agents/browser/context/user1" && \
-agent-browser open "https://jira.example.com/browse/PROJ-123" && \
-agent-browser get title && \
-agent-browser click "@add-comment"
+agent-browser --config agent-browser.json open "https://jira.example.com/browse/PROJ-123" && \
+agent-browser --config agent-browser.json get title && \
+agent-browser --config agent-browser.json click "@add-comment"
 # The session cookies from state/ are automatically used.
 
 # Example 2: Artifact isolation (UI downloads)
 cd "$WORKSPACE_ROOT/.agents/browser/context/user1" && \
-agent-browser open "https://example.com/reports" && \
-agent-browser click "@export-csv"
+agent-browser --config agent-browser.json open "https://example.com/reports" && \
+agent-browser --config agent-browser.json click "@export-csv"
 # File saves to $WORKSPACE_ROOT/.agents/browser/context/user1/downloads/ via agent-browser.json
 
 # Example 3: Artifact isolation (CLI commands)
 cd "$WORKSPACE_ROOT/.agents/browser/context/user1" && \
-agent-browser open "https://mylovely.website" && \
-agent-browser screenshot downloads/report-view.png && \
-agent-browser download "@download-btn" downloads/file.pdf
+agent-browser --config agent-browser.json open "https://mylovely.website" && \
+agent-browser --config agent-browser.json screenshot downloads/report-view.png && \
+agent-browser --config agent-browser.json download "@download-btn" downloads/file.pdf
 # Unlike UI clicks, native CLI commands require explicit relative paths
 ```
 
-P.S. While UI interactions (like clicking a download button) automatically use the `downloadPath` from `agent-browser.json`, direct CLI commands like `screenshot` or `download` **require** you to explicitly specify the path (e.g., `downloads/file.png`).
+P.S. While UI interactions (like clicking a download button) use the `downloadPath` from `agent-browser.json` (loaded with `--config`), direct CLI commands like `screenshot` or `download` **require** you to explicitly specify the path (e.g., `downloads/file.png`).
 
 ### Global context
 
