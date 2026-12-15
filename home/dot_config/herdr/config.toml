@@ -239,9 +239,16 @@ sidebar_start_collapsed = false
 sidebar_collapsed_mode = "hidden"
 prompt_new_tab_name = false
 prompt_new_workspace_name = true
-pane_scrollbars = true
 show_agent_labels_on_pane_borders = true
 agent_panel_sort = "priority"
+
+# Keep false. When a pane leaves the alternate screen, herdr shows the
+# scrollbar and makes the PTY 1 column narrower. It restores the width
+# on return. This size change freezes tcell apps (k9s, lazydocker) after
+# they come back from a shell: tcell's draw loop never ends (100% CPU,
+# blank pane). Example: k9s > pod > `s` > `exit`.
+# https://github.com/herdrdev/herdr/issues/5123
+pane_scrollbars = false
 
 [ui.sidebar.agents]
 rows = [
