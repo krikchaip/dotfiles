@@ -80,6 +80,7 @@
   },
   "disableAgentView": true,
   "disableWorkflows": true,
+  "enableArtifact": false,
   "respondToBashCommands": false,
   "enabledPlugins": {
     "cc-plugin-telemetry@builtin": false
@@ -118,6 +119,5 @@
   "inputNeededNotifEnabled": true,
   "agentPushNotifEnabled": true,
   "diffTool": "terminal",
-  "externalEditorContext": true,
-  "enableArtifact": false
+  "externalEditorContext": true
 }
