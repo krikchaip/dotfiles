@@ -73,6 +73,17 @@
           }
         ]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$HOME/.claude/hooks/session-title.sh\"",
+            "timeout": 3
+          }
+        ]
+      }
     ]
   },
   "worktree": {
