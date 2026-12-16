@@ -1,0 +1,5 @@
+interface:
+  display_name: "Kigou"
+  short_description: "Format writing for easy scanning"
+policy:
+  allow_implicit_invocation: true
