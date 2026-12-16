@@ -167,31 +167,53 @@ def --wrapped agent-browser [...rest] {
   zsh -c $"agent-browser ( $rest | each { |it| $it | to json } | str join ' ' )"
 }
 
-# list herdr/tmux panes that have a nushell waiting at its prompt, except the current pane
-def "nu-panes idle" []: nothing -> table<mux: string, session: string, pane: string> {
+# list herdr/tmux panes that have a nushell waiting at its prompt, except the current pane.
+# `session` is the server: a herdr session or a tmux socket name.
+# `pane` is the id to send keys to. `label` is the readable path to the pane:
+# `workspace > tab > pane` in herdr, `session > window > pane` in tmux
+def "nu-panes idle" []: nothing -> table<mux: string, session: string, pane: string, label: string, cwd: string> {
   let herdr_panes = if (which herdr | is-empty) { [] } else {
     ^herdr session list --json | from json | get sessions | where running | each { |session|
       let current = if $session.socket_path == $env.HERDR_SOCKET_PATH? { $env.HERDR_PANE_ID? }
+      let workspaces = ^herdr --session $session.name workspace list | from json | get result.workspaces
+      let tabs = ^herdr --session $session.name tab list | from json | get result.tabs
 
-      ^herdr --session $session.name pane list | from json | get result.panes.pane_id
-        | where $it != $current
+      ^herdr --session $session.name pane list | from json | get result.panes
+        | where pane_id != $current
         | where { |pane|
-            let procs = ^herdr --session $session.name pane process-info --pane $pane | complete
+            let procs = ^herdr --session $session.name pane process-info --pane $pane.pane_id | complete
               | get stdout | from json | get -o result.process_info.foreground_processes | default []
 
             # only an interactive nushell: `nu script.nu` and `nu -c ...` do not read the prompt
             ($procs | length) == 1 and $procs.0.name == "nu" and ($procs.0.argv | skip 1 | all { $in starts-with "-" })
           }
-        | each { |pane| { mux: herdr, session: $session.name, pane: $pane } }
+        | each { |pane|
+            let label = [
+              ($workspaces | where workspace_id == $pane.workspace_id | get -o 0.label | default $pane.workspace_id)
+              ($tabs | where tab_id == $pane.tab_id | get -o 0.label | default $pane.tab_id)
+              ($pane.label? | default $pane.pane_id)
+            ] | str join " > "
+
+            { mux: herdr, session: $session.name, pane: $pane.pane_id, label: $label, cwd: $pane.cwd }
+          }
     } | flatten
   }
 
   let tmux_panes = if (which tmux | is-empty) { [] } else {
-    # exit code is not 0 when no tmux server is running
-    ^tmux list-panes -a -F "#{session_name}\t#{pane_id}\t#{pane_current_command}\t#{pane_in_mode}" | complete
-      | get stdout | from tsv --noheaders | rename session pane command in_mode
-      | where command == "nu" and in_mode == 0 and pane != $env.TMUX_PANE?
-      | each { |it| { mux: tmux, session: ($it.session | into string), pane: $it.pane } }
+    # one socket is one tmux server. the same pane id can exist on two servers
+    let socket_dir = [($env.TMUX_TMPDIR? | default "/tmp") $"tmux-(^id -u)"] | path join | path expand
+    let sockets = if ($socket_dir | path exists) { ls $socket_dir | where type == socket | get name } else { [] }
+    let current_socket = $env.TMUX? | default "" | split row "," | first | path expand
+
+    $sockets | each { |socket|
+      let current = if $socket == $current_socket { $env.TMUX_PANE? }
+
+      # exit code is not 0 when the server of this socket is dead
+      ^tmux -S $socket list-panes -a -F "#{pane_id}\t#{pane_current_command}\t#{pane_in_mode}\t#{pane_current_path}\t#{session_name} > #{window_name} > #{pane_index}" | complete
+        | get stdout | from tsv --noheaders | rename pane command in_mode cwd label
+        | where command == "nu" and in_mode == 0 and pane != $current
+        | each { |it| { mux: tmux, session: ($socket | path basename), pane: $it.pane, label: $it.label, cwd: $it.cwd } }
+    } | flatten
   }
 
   $herdr_panes ++ $tmux_panes
@@ -200,17 +222,33 @@ def "nu-panes idle" []: nothing -> table<mux: string, session: string, pane: str
 # like `r`, but also restart every idle nushell in herdr and tmux
 def rr []: nothing -> nothing {
   # ctrl+c first: it discards a half-typed command so `exec nu` does not append to it
-  for target in (nu-panes idle) {
+  let targets = nu-panes idle
+
+  for target in $targets {
     match $target.mux {
       "herdr" => {
-        ^herdr --session $target.session pane send-keys $target.pane ctrl+c
-        ^herdr --session $target.session pane run $target.pane "exec nu"
+        ^herdr --session $target.session pane send-keys $target.pane ctrl+c | ignore
+        ^herdr --session $target.session pane run $target.pane "exec nu" | ignore
       }
       "tmux" => {
-        ^tmux send-keys -t $target.pane C-c
-        ^tmux send-keys -t $target.pane "exec nu" Enter
+        ^tmux -L $target.session send-keys -t $target.pane C-c
+        ^tmux -L $target.session send-keys -t $target.pane "exec nu" Enter
       }
     }
+  }
+
+  # `exec nu` replaces this shell without a trace, so report the other shells first
+  if ($targets | is-empty) {
+    print "rr: no other idle nushell found, restarted this one only"
+  } else {
+    print (
+      $targets
+        | update pane { |it| $it.label }
+        | update cwd { str replace $nu.home-dir "~" }
+        | reject label
+        | table --index false
+    )
+    print $"rr: restarted this nushell and ($targets | length) more"
   }
 
   exec nu
