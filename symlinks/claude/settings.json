@@ -121,6 +121,7 @@
   "verbose": false,
   "preferredNotifChannel": "notifications_disabled",
   "autoCompactEnabled": true,
+  "idleCompaction": false,
   "switchModelsOnFlag": false,
   "autoScrollEnabled": true,
   "wheelScrollAccelerationEnabled": false,
