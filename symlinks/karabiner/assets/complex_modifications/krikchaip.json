@@ -552,7 +552,7 @@
       ]
     },
     {
-      "description": "Open Obsidian (f15), Create a new note (shift+f15)",
+      "description": "Open Obsidian (f15), Open Notes (shift+f15)",
       "manipulators": [
         {
           "type": "basic",
@@ -565,7 +565,7 @@
             "key_code": "f15",
             "modifiers": { "mandatory": ["shift"] }
           },
-          "to": [{ "shell_command": "open 'obsidian://new'" }]
+          "to": [{ "shell_command": "open -b com.apple.Notes" }]
         }
       ]
     },
