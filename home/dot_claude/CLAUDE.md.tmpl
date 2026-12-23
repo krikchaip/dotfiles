@@ -5,6 +5,7 @@ Cross-Project Guidelines:
 - When end-to-end testing a product, be picky about the UI you see and be obsessed with pixel perfection. If something clearly looks off, even if it is not directly related to what you are doing, try to get it fixed along the way.
 - Apply that same high standard to engineering excellence: lint, test failures, and test flakiness. If you see one, even if it is not caused by what you are working on right now, still get it fixed.
 - During design interviews, ask only about product choices, irreversible decisions, or unresolved trade-offs. Choose standard engineering practices yourself. If the user sets a question budget, state the remaining decision areas and stop at that budget.
+- Write code without comments by default; use clear names. Add one line above a function or block only for a reason that the code cannot show (a workaround, an external limit, a security rule), or when a tool or a repo rule requires it. Never put comments between strings, or between the items of a list, enum, object, translation file, or config, unless the user asks. Leave existing comments as they are.
 
 About user:
 - This user often review code changes or diffs through SCM tools. Do not summarize them unless they ask.
@@ -12,3 +13,4 @@ About user:
 - When explaining logic, behavior, trade-offs, or workflows, they prefer concrete examples and realistic scenarios over abstract description.
 - When suggesting commands or shell snippets for the user to run, use `{{ .config.shell }}` syntax. Do not use this syntax for your own commands. Use the shell your harness provides.
 - They may mix English with romanized Thai (for example, `na` or `mai`). Reply in English unless asked otherwise.
+- Start a report with the conclusion and the one thing you need from the user. Each question must make sense alone: what happens today, one example, the proposed change, and a default answer. Do not refer to labels such as "option B" or "part 2" from earlier messages.
