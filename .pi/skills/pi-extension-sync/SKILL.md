@@ -15,7 +15,7 @@ Investigate available facts first. If uncertainty remains at any step, use `/ski
 ## 1. Resolve the local context
 
 1. Decode the comparison URL. Identify both repository owners, both refs, and the repository name.
-2. Get the user's GitHub login through the GitHub MCP server or `gh api user --jq .login`. Use it to identify the user's fork side and the upstream side of the comparison. Confirm the direction from the comparison page and repository relationship.
+2. Get the user's GitHub login with `gh api user --jq .login`. Use it to identify the user's fork side and the upstream side of the comparison. Confirm the direction from the comparison page and repository relationship.
 3. Read the active Pi settings. Find the matching `packages` entry whose source starts with `git:`. A source such as `git:github.com/<owner>/<repository>@<branch>` maps to `~/.pi/agent/git/github.com/<owner>/<repository>` and selects `<branch>`.
 4. Infer:
    - **Extension repository:** the local Git path mapped from the matching `git:` package source. Confirm it with Git remotes.

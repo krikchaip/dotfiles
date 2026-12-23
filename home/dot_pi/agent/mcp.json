@@ -5,10 +5,6 @@
     "mcpFooterStatus": "compact"
   },
   "mcpServers": {
-    "github": {
-      "url": "https://api.githubcopilot.com/mcp",
-      "headers": { "Authorization": "Bearer ${GITHUB_MCP_PAT}" }
-    },
     "obsidian": {
       "command": "bunx",
       "args": ["--bun", "@mauricio.wolff/mcp-obsidian@latest"],
