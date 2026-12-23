@@ -16,7 +16,7 @@ composer:
 theme:
   dark: dark-tundra
   light: dark-tundra
-setupVersion: 2
+setupVersion: 3
 statusLine:
   preset: custom
   leftSegments:
@@ -38,7 +38,7 @@ terminal:
 tui:
   textSizing: true
 display:
-  hideToolActivity: true
+  toolActivity: hidden
 hideThinkingBlock: true
 cycleOrder:
   - default
@@ -127,3 +127,5 @@ browser:
   enabled: false
 plan:
   autosave: true
+update:
+  auto: true
