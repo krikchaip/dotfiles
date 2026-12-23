@@ -1,5 +1,7 @@
 **/*.bak
 
+**/.claude/mods/*/tsconfig.json
+
 **/.omp/agent/**/node_modules/
 **/.omp/agent/bun.lock
 **/.omp/agent/package.json

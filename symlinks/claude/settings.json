@@ -9,6 +9,7 @@
     "CLAUDE_CODE_ENABLE_TASKS": "0",
     "CLAUDE_CODE_ENABLE_TODO_TOOLS": "0",
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "0",
+    "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods",
     "CLAUDE_CODE_SCROLL_SPEED": "3"
   },
   "attribution": {

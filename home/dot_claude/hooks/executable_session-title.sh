@@ -5,8 +5,8 @@
 # automatic title is written after the first prompt, so this takes effect on the
 # second. A name that is already set (`/rename`, `--name`) is kept.
 #
-# Plain `/clear` carries the custom title into the new session. Use
-# `/clear <name>` to start unnamed and get a new automatic title.
+# Plain `/clear` carries the custom title into the new session. The mod in
+# `~/.claude/mods/session-title` stops that, so each session gets its own.
 
 # Always exit 0: exit code 2 from this event blocks the user's prompt.
 trap 'exit 0' EXIT

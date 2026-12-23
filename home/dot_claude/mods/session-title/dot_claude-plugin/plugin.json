@@ -1,0 +1,5 @@
+{
+  "name": "session-title",
+  "version": "0.1.0",
+  "description": "Start the new session unnamed after /clear and /new"
+}

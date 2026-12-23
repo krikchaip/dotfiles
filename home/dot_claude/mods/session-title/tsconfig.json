@@ -1,0 +1,5 @@
+{
+  // Editor-only: Claude Code writes the types beside the applied mod when a session loads it.
+  "extends": "../../../../../../../.claude/mods/session-title/.claude-plugin/types/tsconfig.json",
+  "include": ["hooks", "tests"]
+}
