@@ -1,0 +1,39 @@
+#!/bin/sh
+set -eu
+
+# OpenVPN's full tunnel hides the physical default route from sockets bound to
+# that interface, which is how Tailscale connects. A scoped default restores it.
+plan_route() {
+  /usr/bin/awk '
+    $1 == "0/1" && $4 ~ /^utun/ { lower_half = 1 }
+    $1 == "128.0/1" && $4 ~ /^utun/ { upper_half = 1 }
+    $1 == "default" && $4 ~ /^en[0-9]+$/ && $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ {
+      if ($3 ~ /I/) scoped[$4] = $2
+      else if (interface == "") { interface = $4; gateway = $2 }
+    }
+    END {
+      if (interface == "") exit
+      if (interface in scoped) {
+        if (scoped[interface] != gateway) print "replace", interface, gateway
+      } else if (lower_half && upper_half) print "add", interface, gateway
+    }
+  '
+}
+
+if [ "${1:-}" = "--plan" ]; then
+  plan_route
+  exit 0
+fi
+
+plan=$(/usr/sbin/netstat -rn -f inet | plan_route)
+[ -n "$plan" ] || exit 0
+
+read -r action interface gateway <<PLAN
+$plan
+PLAN
+
+echo "$(/bin/date '+%Y-%m-%d %H:%M:%S') $action scoped default via $gateway on $interface"
+if [ "$action" = "replace" ]; then
+  /sbin/route -n delete -net default -ifscope "$interface"
+fi
+/sbin/route -n add -net default "$gateway" -ifscope "$interface"

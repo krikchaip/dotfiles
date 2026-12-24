@@ -1,0 +1,26 @@
+{{- if and (eq .chezmoi.os "darwin") (stat "/Applications/OpenVPN Connect") -}}
+#!/bin/bash
+set -euo pipefail
+
+# script hash: {{ include "dot_local/bin/executable_tailscale-bypass-route" | sha256sum }}
+# daemon hash: {{ include "Library/LaunchDaemons/com.r3nniw.tailscale-bypass-route.plist" | sha256sum }}
+
+label="com.r3nniw.tailscale-bypass-route"
+helper="/Library/PrivilegedHelperTools/$label"
+plist="/Library/LaunchDaemons/$label.plist"
+
+echo "Installing $label (needs administrator password)..."
+# launchd runs the helper as root, so only root may be able to edit it.
+sudo install -d -o root -g wheel -m 1755 /Library/PrivilegedHelperTools
+sudo install -o root -g wheel -m 755 "{{ .chezmoi.homeDir }}/.local/bin/tailscale-bypass-route" "$helper"
+sudo install -o root -g wheel -m 644 "{{ .chezmoi.homeDir }}/Library/LaunchDaemons/$label.plist" "$plist"
+
+if sudo launchctl print "system/$label" >/dev/null 2>&1; then
+  sudo launchctl bootout "system/$label"
+  for _ in {1..20}; do
+    sudo launchctl print "system/$label" >/dev/null 2>&1 || break
+    sleep 0.25
+  done
+fi
+sudo launchctl bootstrap system "$plist"
+{{- end }}

@@ -22,7 +22,9 @@
 .config/yazi/plugins/kitty-popup.yazi/test/
 
 {{ if ne .chezmoi.os "darwin" }}
+.local/bin/tailscale-bypass-route
 Library/LaunchAgents/com.r3nniw.herdr-session-titles.plist
+Library/LaunchDaemons/com.r3nniw.tailscale-bypass-route.plist
 {{ end }}
 {{ if ne .chezmoi.os "linux" }}
 .config/systemd/user/herdr-session-titles.service
