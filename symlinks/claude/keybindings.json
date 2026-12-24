@@ -40,7 +40,7 @@
         "ctrl+g": "chat:externalEditor",
         "ctrl+s": "chat:stash",
         "ctrl+v": "chat:imagePaste",
-        "space": "voice:pushToTalk"
+        "meta+v": "voice:pushToTalk"
       }
     },
     {

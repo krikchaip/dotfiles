@@ -138,5 +138,10 @@
   "inputNeededNotifEnabled": true,
   "agentPushNotifEnabled": true,
   "diffTool": "terminal",
-  "externalEditorContext": true
+  "externalEditorContext": true,
+  "voiceEnabled": true,
+  "voice": {
+    "enabled": true,
+    "mode": "hold"
+  }
 }
