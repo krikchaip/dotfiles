@@ -70,11 +70,22 @@ Immediately after the frontmatter, provide tags for the note:
   - Example: `> [!important] Keep notes atomic.`
 - **Internal Links**: In content, link related notes from `knowledge/` and `quick ideas/` as `[[Note Name]]` or `[[Note Name|Alias]]`
 
+## Vault Access
+
+- **Find the vault**: `obsidian vaults verbose` lists each vault name and folder. Use the folder that exists and contains `knowledge/` and `quick ideas/`. If no listed folder qualifies, the vault was moved outside Obsidian: stop and ask the user to open it in Obsidian again
+- **Obsidian CLI**: Run every command from the vault folder, `cd "<vault folder>" && obsidian <command>`, because a vault name can still point to an old location. Use it to search, inspect links, rename, move, and delete. `rename` and `move` update internal links, and `delete` uses the trash. Run `obsidian help <command>` for parameters
+- **File tools**: Use your normal file tools to read, create, and edit note text
+- **Errors**: The CLI exits 0 even when a command fails, so read the output
+- **Retry once after a few seconds**: `Command "..." not found` means that Obsidian is still starting. `File "..." not found` can mean that a note you just wrote is not indexed yet
+
 ## Execution Guide
 
 ### 1. Search for notes related to the user's request
 
-- Search for notes similar to the user's request
+- Search for notes similar to the user's request. Results are not ranked, and a query matches only notes that contain every word, so run both:
+  - Titles: `search query="file:docker"`
+  - Content, with synonyms joined by `OR`: `search:context query="docker OR container" limit=20`
+- Read the closest candidates before you decide that no similar note exists
 - If a similar note exists, ask the user to choose one path: update existing, decompose into linked atomic notes, or create a new note
   - **similar**: The request's core meaning closely matches an existing note
   - If updating, revise the existing note in place
@@ -130,8 +141,7 @@ Immediately after the frontmatter, provide tags for the note:
 
 ## Constraints
 
-- **Tools**: Always use Obsidian MCP tools for vault operations (search, read, create, update and others)
 - **External Info**: Search the internet to gather or verify information
-- **New Notes Path**: Always create new notes in `quick ideas/` using note creation tool
+- **New Notes Path**: Always create new notes in `quick ideas/`
 - **Existing Notes**: Revise in place when requested. If decomposition is needed, create split-off atomic notes, keep the original unchanged, and create one new structure note linking the split notes
 - **Internal links**: Must not include folder prefixes. In content, link notes ONLY from `knowledge/` and `quick ideas/`

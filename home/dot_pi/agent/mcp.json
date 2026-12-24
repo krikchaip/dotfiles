@@ -4,11 +4,5 @@
     "showStatusIcon": true,
     "mcpFooterStatus": "compact"
   },
-  "mcpServers": {
-    "obsidian": {
-      "command": "bunx",
-      "args": ["--bun", "@mauricio.wolff/mcp-obsidian@latest"],
-      "cwd": "~/Desktop/zettelkasten"
-    }
-  }
+  "mcpServers": {}
 }
