@@ -53,4 +53,9 @@ M.cheatsheet = {
   theme = "simple",
 }
 
+-- NvChad cannot map the tombi LSP to its Mason package, so MasonInstallAll skips it
+M.mason = {
+  pkgs = { "tombi" },
+}
+
 return M

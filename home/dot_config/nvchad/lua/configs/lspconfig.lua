@@ -87,7 +87,7 @@ M.setup = function()
         },
       },
     },
-    taplo = {},
+    tombi = {},
 
     html = { filetypes = { "html", "htmldjango" } },
 
